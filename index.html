@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JABIL VN - KGM-CONTROL WIP</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    
+    <style>
+        /* --- Tùy chỉnh màu Jabil --- */
+        :root {
+            --jabil-blue: #02526F;
+            --jabil-blue-light: #e6f0f3;
+            
+            /* Dải màu Priority */
+            --priority-1: #d7191c; --priority-2: #f46d43; --priority-3: #fdae61; --priority-4: #fee08b; --priority-5: #ffffbf;
+            --priority-6: #d9ef8b; --priority-7: #a6d96a; --priority-8: #66bd63; --priority-9: #abd9e9; --priority-10: #74add1;
+        }
+        
+        body { background-color: #f4f6f8; font-size: 13.5px; }
+        
+        .bg-primary { background-color: var(--jabil-blue); }
+        .text-primary { color: var(--jabil-blue); }
+        
+        /* --- Tùy chỉnh thanh cuộn (Scrollbar) --- */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        /* --- Sidebar Navigation Button --- */
+        .nav-button {
+            padding: 0.5rem 0.5rem; font-size: 0.85rem; font-weight: 600; color: #4b5563;
+            background-color: #f3f4f6; border-radius: 0.375rem; transition: all 0.2s ease; border: 1px solid #e5e7eb;
+        }
+        .nav-button:hover { background-color: var(--jabil-blue-light); color: var(--jabil-blue); border-color: var(--jabil-blue-light); }
+        .nav-button.active { background-color: var(--jabil-blue); color: white; border-color: var(--jabil-blue); box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+
+        /* --- Treeview (Table) --- */
+        .treeview { width: 100%; border-collapse: collapse; font-size: 0.8125rem; }
+        .treeview th, .treeview td { border: 1px solid #e5e7eb; padding: 6px 8px; text-align: center; }
+        .treeview th { background-color: var(--jabil-blue); color: white; font-weight: 600; position: sticky; top: 0; z-index: 2; white-space: nowrap; }
+        .treeview tbody tr:nth-child(even) { background-color: #f9fafb; }
+        .treeview tbody tr:hover { background-color: var(--jabil-blue-light); }
+        .treeview .text-left { text-align: left; }
+        
+        /* Priority Colors */
+        .priority-1 { background-color: var(--priority-1) !important; color: white; }
+        .priority-2 { background-color: var(--priority-2) !important; color: white; }
+        .priority-3 { background-color: var(--priority-3) !important; color: black; }
+        .priority-4 { background-color: var(--priority-4) !important; color: black; }
+        .priority-5 { background-color: var(--priority-5) !important; color: black; }
+        .priority-6 { background-color: var(--priority-6) !important; color: black; }
+        .priority-7 { background-color: var(--priority-7) !important; color: black; }
+        .priority-8 { background-color: var(--priority-8) !important; color: white; }
+        .priority-9 { background-color: var(--priority-9) !important; color: black; }
+        .priority-10 { background-color: var(--priority-10) !important; color: white; }
+        
+        /* --- Nút bấm --- */
+        .btn {
+            padding: 0.4rem 0.75rem; font-size: 0.8rem; border-radius: 0.25rem;
+            font-weight: 600; transition: all 0.2s; width: 100%; text-align: center; border: 1px solid transparent; cursor: pointer;
+        }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-primary { background-color: var(--jabil-blue); color: white; }
+        .btn-primary:hover { opacity: 0.9; box-shadow: 0 2px 4px rgba(0,0,0,0.15); }
+        .btn-secondary { background-color: #f3f4f6; color: #4b5563; border-color: #d1d5db; }
+        .btn-secondary:hover { background-color: #e5e7eb; }
+        
+        /* --- Accordion (Dropdown Sidebar) --- */
+        .accordion-header {
+            display: flex; justify-content: space-between; align-items: center;
+            background-color: #ffffff; border: 1px solid #d1d5db; border-radius: 0.375rem;
+            padding: 0.6rem 0.75rem; cursor: pointer; font-weight: 600; color: var(--jabil-blue);
+            transition: background-color 0.2s;
+        }
+        .accordion-header:hover { background-color: #f9fafb; }
+        .accordion-content {
+            border: 1px solid #d1d5db; border-top: none; background-color: #ffffff;
+            border-bottom-left-radius: 0.375rem; border-bottom-right-radius: 0.375rem;
+            padding: 0.75rem; margin-top: -0.25rem;
+        }
+        .badge {
+            background-color: #ecfdf5; color: #047857; border: 1px solid #10b981;
+            padding: 0.1rem 0.4rem; border-radius: 999px; font-size: 0.7rem; font-weight: bold;
+        }
+        .badge.empty {
+            background-color: #f3f4f6; color: #6b7280; border-color: #d1d5db;
+        }
+
+        input[type="file"] { display: none; }
+        
+        /* --- Modal & Loading Overlay --- */
+        .modal-overlay, .loading-overlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0; background-color: rgba(0, 0, 0, 0.4);
+            display: none; justify-content: center; align-items: center; z-index: 1000; backdrop-filter: blur(2px);
+        }
+        .modal-content {
+            background-color: white; padding: 1.25rem; border-radius: 0.5rem; width: 90%; max-width: 450px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        }
+        #modal-capacity { max-width: 850px; height: 85%; display: flex; flex-direction: column; }
+        #modal-capacity .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
+        
+        /* Loading Spinner */
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.3); border-top: 4px solid white; border-radius: 50%;
+            width: 40px; height: 40px; animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+    </style>
+</head>
+<body class="text-gray-800">
+
+    <div id="global-loading" class="loading-overlay flex-col">
+        <div class="spinner mb-3"></div>
+        <h2 id="loading-text" class="text-lg font-semibold text-white tracking-wide">Đang xử lý...</h2>
+    </div>
+
+    <div class="flex h-screen overflow-hidden bg-gray-50">
+        
+        <div class="w-[310px] bg-white border-r border-gray-200 flex flex-col flex-shrink-0 shadow-sm z-10 h-full">
+            
+            <div class="flex flex-col items-center pt-3 pb-2 flex-shrink-0">
+                <img src="logo_jabil.png" alt="Jabil Logo" class="h-7 mb-2" onerror="this.style.display='none'">
+                <h1 class="text-sm font-bold text-primary text-center">KGM-CONTROL WIP</h1>
+            </div>
+
+            <nav class="flex px-3 pb-3 pt-1 gap-2 border-b border-gray-100 flex-shrink-0">
+                <button id="nav-data" class="nav-button active flex-1 flex justify-center items-center gap-1" onclick="switchTab('data')">
+                    📊 Báo Cáo Tiến Độ
+                </button>
+                <button id="nav-report" class="nav-button flex-1 flex justify-center items-center gap-1" onclick="switchTab('report')">
+                    ⚡ Chạy Ưu Tiên
+                </button>
+            </nav>
+            
+            <div class="flex-1 overflow-y-auto p-3 flex flex-col gap-2">
+                
+                <div>
+                    <div class="accordion-header" onclick="toggleAccordion('content-edb')">
+                        <span>1. Dữ liệu eDB</span>
+                        <span id="badge-edb" class="badge empty">0 dòng</span>
+                    </div>
+                    <div id="content-edb" class="accordion-content hidden">
+                        <label for="file-edb" class="btn btn-primary cursor-pointer mb-2 block">📁 Tải File eDB</label>
+                        <input type="file" id="file-edb" accept=".xlsx, .xls, .csv">
+                        <button id="btn-delete-edb" class="btn btn-secondary text-xs">🗑️ Xóa Dữ liệu</button>
+                    </div>
+                </div>
+                
+                <div>
+                    <div class="accordion-header" onclick="toggleAccordion('content-plan')">
+                        <span>2. Plan & Output</span>
+                        <div class="flex gap-1">
+                            <span id="badge-plan" class="badge empty" title="Dữ liệu Plan">P: 0</span>
+                            <span id="badge-output" class="badge empty" title="Dữ liệu Output">O: 0</span>
+                        </div>
+                    </div>
+                    <div id="content-plan" class="accordion-content hidden">
+                        <input type="file" id="file-plan" accept=".xlsx, .xls">
+                        <input type="file" id="file-output" accept=".xlsx, .xls, .csv">
+                        <div class="grid grid-cols-2 gap-2 mb-2">
+                            <label for="file-plan" class="btn btn-primary cursor-pointer text-xs">Tải Plan</label>
+                            <label for="file-output" class="btn btn-primary cursor-pointer text-xs">Tải Output</label>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button id="btn-delete-plan" class="btn btn-secondary text-xs">Xóa Plan</button>
+                            <button id="btn-delete-output" class="btn btn-secondary text-xs">Xóa Output</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <div>
+                    <div class="accordion-header" onclick="toggleAccordion('content-capacity')">
+                        <span>3. Năng lực (Capacity)</span>
+                        <span id="badge-capacity" class="badge empty">0 model</span>
+                    </div>
+                    <div id="content-capacity" class="accordion-content hidden">
+                        <label for="file-capacity" class="btn btn-primary cursor-pointer mb-2 block">📁 Tải File Capacity</label>
+                        <input type="file" id="file-capacity" accept=".xlsx, .xls">
+                        <button id="btn-delete-capacity" class="btn btn-secondary text-xs mb-2">🗑️ Xóa Dữ liệu</button>
+                        <button onclick="showCapacityModal()" class="btn btn-secondary text-xs w-full text-blue-600 font-bold border-blue-200">🔍 Xem chi tiết Capacity</button>
+                    </div>
+                </div>
+                
+                <div>
+                    <div class="accordion-header" onclick="toggleAccordion('content-template')">
+                        <span>4. Tải File Mẫu</span>
+                        <span>▼</span>
+                    </div>
+                    <div id="content-template" class="accordion-content hidden">
+                        <select id="combo-template" class="w-full p-1.5 border border-gray-300 rounded mb-2 text-xs outline-none focus:border-primary">
+                            <option>Capacity (FVT)</option>
+                            <option>Set Plan</option>
+                        </select>
+                        <button id="btn-export-template" class="btn btn-primary text-xs">⬇️ Tải file mẫu</button>
+                    </div>
+                </div>
+                
+            </div>
+        </div>
+        
+        <div class="flex-1 p-3 h-full overflow-hidden">
+            
+            <div id="tab-data" class="tab-content h-full flex flex-col gap-3">
+                <div class="flex-1 flex flex-col m-0 min-h-0 bg-white border border-gray-200 rounded p-2">
+                    <h2 class="text-sm font-bold text-primary mb-2">BÁO CÁO WIP (CHỜ WAVE)</h2>
+                    <div class="overflow-auto flex-grow border border-gray-200 rounded">
+                        <table class="treeview">
+                            <thead id="wip-tree-head">
+                                <tr><th>Rank</th><th>Assembly</th><th>PASS</th><th>FAIL</th><th>Total WIP</th></tr>
+                            </thead>
+                            <tbody id="wip-tree-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+                
+                <div class="flex-1 flex flex-col m-0 min-h-0 bg-white border border-gray-200 rounded p-2">
+                    <h2 class="text-sm font-bold text-primary mb-2">BÁO CÁO PLAN VS OUTPUT</h2>
+                    <div class="overflow-auto flex-grow border border-gray-200 rounded">
+                        <table class="treeview">
+                            <thead id="plan-tree-head">
+                                <tr><th>Assembly</th><th>Plan</th><th>Actual</th><th>% P/A (FVT)</th></tr>
+                            </thead>
+                            <tbody id="plan-tree-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="tab-report" class="tab-content hidden h-full">
+                <div class="h-full flex flex-col m-0 min-h-0 bg-white border border-gray-200 rounded p-2">
+                    <div class="flex justify-between items-center mb-2 p-1">
+                        <h2 class="text-base font-bold text-primary">BẢNG DANH SÁCH MODEL ƯU TIÊN CHẠY WAVE</h2>
+                        <button id="btn-generate-pivot" class="btn btn-primary w-auto px-6">⚡ Chạy / Làm mới Báo Cáo</button>
+                    </div>
+                    <div class="overflow-auto flex-grow border border-gray-200 rounded">
+                        <table class="treeview">
+                            <thead id="pivot-tree-head">
+                                <tr>
+                                    <th>Priority</th><th>Assembly</th>
+                                    <th>AOI_TSI (Pass)</th><th>AVI (Pass)</th><th>ICT (Pass)</th><th>THI (Pass)</th> 
+                                    <th>Wait FVT</th><th>Processing Time</th>
+                                    <th>Plan</th><th>Actual</th><th>% P/A (FVT)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="pivot-tree-body">
+                                <tr><td colspan="11" class="text-center italic text-gray-500 py-8">Vui lòng nhấn nút "Chạy / Làm mới Báo Cáo" ở trên</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            
+        </div>
+    </div>
+    
+    <div id="modal-overlay" class="modal-overlay">
+        <div id="modal-alert" class="modal-content hidden">
+            <h3 id="modal-title" class="text-lg font-bold text-primary mb-2">Tiêu đề</h3>
+            <p id="modal-message" class="mb-5 text-gray-600 text-sm whitespace-pre-wrap">Nội dung thông báo...</p>
+            <div id="modal-alert-buttons" class="flex justify-end">
+                <button id="btn-modal-ok" class="btn btn-primary w-auto px-6">OK</button>
+            </div>
+            <div id="modal-confirm-buttons" class="flex justify-end gap-2 hidden">
+                <button id="btn-modal-no" class="btn btn-secondary w-auto px-4">Hủy</button>
+                <button id="btn-modal-yes" class="btn btn-primary w-auto px-4">Xác nhận</button>
+            </div>
+        </div>
+        
+        <div id="modal-capacity" class="modal-content hidden w-full">
+            <div class="modal-header">
+                <h3 class="text-lg font-bold text-primary">Xem Dữ liệu Capacity</h3>
+                <button onclick="hideCapacityModal()" class="text-gray-500 hover:text-red-500 text-xl font-bold">&times;</button>
+            </div>
+            <div class="mb-3">
+                <input type="text" id="capacity-search" class="w-full p-2 border border-gray-300 rounded text-sm focus:border-primary outline-none" placeholder="🔍 Tìm kiếm tên model...">
+            </div>
+            <div class="overflow-auto flex-grow border border-gray-200 rounded">
+                <table class="treeview">
+                    <thead id="capacity-tree-head"></thead>
+                    <tbody id="capacity-tree-body"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. UI Control Functions ---
+        function toggleAccordion(id) {
+            const content = document.getElementById(id);
+            if (content.classList.contains('hidden')) {
+                content.classList.remove('hidden');
+            } else {
+                content.classList.add('hidden');
+            }
+        }
+
+        function switchTab(tabName) {
+            document.getElementById('tab-data').classList.add('hidden');
+            document.getElementById('tab-report').classList.add('hidden');
+            document.getElementById('nav-data').classList.remove('active');
+            document.getElementById('nav-report').classList.remove('active');
+            
+            document.getElementById('tab-' + tabName).classList.remove('hidden');
+            document.getElementById('nav-' + tabName).classList.add('active');
+        }
+
+        // --- 2. Hằng số và Biến Toàn cục (RAM Memory) ---
+        const COLUMNS_TO_EXTRACT = [
+            'Revision', 'BatchNumber', 'Result', 'CurrentStepDateTime',
+            'Step', 'StepAging', 'BirthAging', 'AssemblyNumber', 'SerialNumber'
+        ];
+        const FIXED_REPORT_STEPS = ['AOI_TSI', 'AVI', 'KGM_ICT', 'THI'];
+        const TEMPLATE_HEADERS = {
+            "Capacity (FVT)": ['Model', 'Machine available', 'Hand', 'IMT', 'Machine', 'Working time (s)', 'UPH 1 Tester'],
+            "Set Plan": ['Model', 'Plan'],
+        };
+
+        let loadedOutputDf = [];
+        let currentAssemblyPlanDf = [];
+        let currentCapacityDf = [];
+        let currentEdbData = [];
+        
+        // --- 3. DOM Elements (Rút gọn truy xuất) ---
+        const dom = {
+            tables: { 
+                wip: document.getElementById('wip-tree-body'), 
+                plan: document.getElementById('plan-tree-body'), 
+                pivot: document.getElementById('pivot-tree-body'), 
+                capacity: document.getElementById('capacity-tree-body'), 
+                capacityHead: document.getElementById('capacity-tree-head') 
+            },
+            modals: { 
+                overlay: document.getElementById('modal-overlay'), alert: document.getElementById('modal-alert'), 
+                capacity: document.getElementById('modal-capacity'), title: document.getElementById('modal-title'), 
+                message: document.getElementById('modal-message'), alertButtons: document.getElementById('modal-alert-buttons'), 
+                confirmButtons: document.getElementById('modal-confirm-buttons')
+            },
+            loadingOverlay: document.getElementById('global-loading'),
+            loadingText: document.getElementById('loading-text')
+        };
+
+        // --- 4. Hỗ trợ Loadings & Modals ---
+        function showLoading(msg = "Đang xử lý...") { 
+            dom.loadingText.innerText = msg; 
+            dom.loadingOverlay.style.display = 'flex'; 
+        }
+        function hideLoading() { dom.loadingOverlay.style.display = 'none'; }
+        
+        let confirmCallback = null;
+        function showModalAlert(title, message) {
+            dom.modals.title.innerText = title; 
+            dom.modals.message.innerText = message;
+            dom.modals.alertButtons.style.display = 'flex'; 
+            dom.modals.confirmButtons.style.display = 'none';
+            dom.modals.capacity.style.display = 'none'; 
+            dom.modals.alert.style.display = 'block';
+            dom.modals.overlay.style.display = 'flex';
+        }
+        function showModalConfirm(title, message, callback) {
+            confirmCallback = callback; 
+            dom.modals.title.innerText = title; 
+            dom.modals.message.innerText = message;
+            dom.modals.alertButtons.style.display = 'none'; 
+            dom.modals.confirmButtons.style.display = 'flex';
+            dom.modals.capacity.style.display = 'none'; 
+            dom.modals.alert.style.display = 'block';
+            dom.modals.overlay.style.display = 'flex';
+        }
+        function hideModal() { 
+            dom.modals.overlay.style.display = 'none'; 
+            dom.modals.alert.style.display = 'none'; 
+            dom.modals.capacity.style.display = 'none'; 
+            confirmCallback = null; 
+        }
+        document.getElementById('btn-modal-ok').onclick = hideModal;
+        document.getElementById('btn-modal-no').onclick = hideModal;
+        document.getElementById('btn-modal-yes').onclick = () => { if(confirmCallback) confirmCallback(); hideModal(); };
+
+        // --- 5. Lưu trữ LocalStorage ---
+        // SỬA LỖI: Chỉ return false nếu đầy bộ nhớ, không show alert đè lên nhau
+        function dbSave(key, data) { 
+            try { 
+                localStorage.setItem(key, JSON.stringify(data)); 
+                return true; 
+            } catch (e) { 
+                console.warn("LocalStorage đầy, không thể lưu.");
+                return false; 
+            } 
+        }
+        function dbLoad(key) { 
+            try { 
+                const data = localStorage.getItem(key); 
+                return data ? JSON.parse(data) : null; 
+            } catch (e) { return null; } 
+        }
+        function dbDelete(key) { localStorage.removeItem(key); }
+
+        // --- 6. Xử lý File Excel ---
+        async function readExcelFile(file) {
+            return new Promise((resolve, reject) => {
+                if (!file) return reject(new Error("Không có file nào được chọn."));
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    try {
+                        const data = event.target.result;
+                        const workbook = XLSX.read(data, { type: 'binary' });
+                        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+                        const jsonData = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null });
+                        
+                        if (jsonData.length <= 1) return resolve([]);
+                        
+                        const headers = jsonData[0].map(h => String(h).trim());
+                        const result = jsonData.slice(1).map(row => { 
+                            let obj = {}; 
+                            headers.forEach((h, i) => obj[h] = row[i]); 
+                            return obj; 
+                        });
+                        resolve(result);
+                    } catch (e) { reject(e); }
+                };
+                reader.onerror = (error) => reject(error); 
+                reader.readAsBinaryString(file);
+            });
+        }
+        
+        // --- 7. Validation Logic ---
+        function validateHourlyExcel(data) {
+            if (!data || data.length === 0) throw new Error("File eDB rỗng.");
+            const headers = Object.keys(data[0]);
+            const missingCols = COLUMNS_TO_EXTRACT.filter(col => !headers.includes(col));
+            if (missingCols.length > 0) throw new Error(`Thiếu cột: ${missingCols.join(', ')}`);
+            
+            return data.map(row => { 
+                let newRow = {}; 
+                COLUMNS_TO_EXTRACT.forEach(col => {
+                    newRow[col] = row[col] !== null && row[col] !== undefined ? String(row[col]) : null;
+                }); 
+                return newRow; 
+            });
+        }
+
+        function validatePlanExcel(data) {
+            if (!data || data.length === 0) throw new Error("File Plan rỗng.");
+            if (!Object.keys(data[0]).includes("Model") || !Object.keys(data[0]).includes("Plan")) {
+                throw new Error("Thiếu cột Model hoặc Plan");
+            }
+            return data.map(row => ({ 
+                Model: String(row.Model || "").trim(), 
+                Plan: parseInt(row.Plan || 0, 10) || 0 
+            })).filter(row => row.Model);
+        }
+
+        function validateOutputFile(data) {
+            if (!data || data.length === 0) throw new Error("File Output rỗng.");
+            if (!Object.keys(data[0]).includes("Number") || !Object.keys(data[0]).includes("Total")) {
+                throw new Error("Thiếu cột Number hoặc Total");
+            }
+            const grouped = data.reduce((acc, row) => { 
+                const assembly = String(row.Number || "").trim(); 
+                if (assembly) {
+                    acc[assembly] = (acc[assembly] || 0) + (parseInt(row.Total || 0, 10) || 0);
+                }
+                return acc; 
+            }, {});
+            return Object.keys(grouped).map(key => ({ AssemblyNumber: key, Actual: grouped[key] }));
+        }
+
+        function validateCapacityExcel(data) {
+            if (!data || data.length === 0) throw new Error("File Capacity rỗng.");
+            const missingCols = TEMPLATE_HEADERS["Capacity (FVT)"].filter(col => !Object.keys(data[0]).includes(col));
+            if (missingCols.length > 0) throw new Error(`Thiếu cột: ${missingCols.join(', ')}`);
+            
+            return data.map(row => { 
+                let newRow = { ...row }; 
+                const uph = parseFloat(row["UPH 1 Tester"] || 0) || 0;
+                const machine = parseFloat(row["Machine available"] || 0) || 0;
+                newRow['MaxCap'] = (uph * machine).toFixed(2); 
+                return newRow; 
+            });
+        }
+        
+        // --- 8. Helper Render Bảng ---
+        function renderHtmlTable(tbodyElement, data, columns) {
+            tbodyElement.innerHTML = "";
+            if (!data || data.length === 0) {
+                tbodyElement.innerHTML = `<tr><td colspan="${columns.length}" class="text-center italic text-gray-500 py-6">Không có dữ liệu</td></tr>`; 
+                return;
+            }
+            data.forEach(row => {
+                const tr = document.createElement('tr');
+                if (row.Priority > 0 && row.Priority <= 10) {
+                    tr.classList.add(`priority-${row.Priority}`);
+                }
+                columns.forEach(col => {
+                    const td = document.createElement('td'); 
+                    let val = row[col.key];
+                    if (val == null) {
+                        val = ""; 
+                    } else if (typeof val === 'number') { 
+                        if (!isFinite(val)) val = "N/A"; 
+                        else if (col.format === 'float_2') val = val.toFixed(2); 
+                        else if (col.key === '%') val = `${val.toFixed(1)}%`; 
+                    }
+                    td.innerText = val; 
+                    if (col.align) td.classList.add(`text-${col.align}`); 
+                    tr.appendChild(td);
+                });
+                tbodyElement.appendChild(tr);
+            });
+        }
+
+        // --- Cập nhật Badges Số Lượng Dòng ---
+        function updateBadge(id, count, label = "dòng") {
+            const badge = document.getElementById(id);
+            if (count > 0) {
+                badge.innerText = `${count} ${label}`;
+                badge.classList.remove('empty');
+            } else {
+                badge.innerText = `0 ${label}`;
+                badge.classList.add('empty');
+            }
+        }
+        function updatePlanOutputBadges() {
+            const planBadge = document.getElementById('badge-plan');
+            const outputBadge = document.getElementById('badge-output');
+            
+            const pCount = currentAssemblyPlanDf ? currentAssemblyPlanDf.length : 0;
+            const oCount = loadedOutputDf ? loadedOutputDf.length : 0;
+            
+            planBadge.innerText = `P: ${pCount}`;
+            planBadge.className = pCount > 0 ? "badge" : "badge empty";
+            
+            outputBadge.innerText = `O: ${oCount}`;
+            outputBadge.className = oCount > 0 ? "badge" : "badge empty";
+        }
+
+        // --- 9. Logic Tính Toán Báo Cáo ---
+        function generateWipReport() {
+            if (!currentEdbData || currentEdbData.length === 0) return [];
+            
+            const dfAoi = currentEdbData.filter(row => row.Step === 'AOI_TSI');
+            const grouped = dfAoi.reduce((acc, row) => {
+                if (!acc[row.AssemblyNumber]) acc[row.AssemblyNumber] = { FAIL: 0, PASS: 0, SerialNumbers: new Set() };
+                String(row.Result).includes("Fail") ? acc[row.AssemblyNumber].FAIL++ : acc[row.AssemblyNumber].PASS++;
+                acc[row.AssemblyNumber].SerialNumbers.add(row.SerialNumber); 
+                return acc;
+            }, {});
+            
+            let dfWip = Object.keys(grouped).map(key => ({ 
+                AssemblyNumber: key, 
+                PASS: grouped[key].PASS, 
+                FAIL: grouped[key].FAIL, 
+                'Total WIP': grouped[key].SerialNumbers.size 
+            }));
+            
+            dfWip.sort((a, b) => b['Total WIP'] - a['Total WIP']).forEach((row, i) => row.Rank = i + 1);
+            return dfWip;
+        }
+
+        function generatePlanVsOutputData() {
+            if (!currentAssemblyPlanDf || currentAssemblyPlanDf.length === 0) return [];
+            return currentAssemblyPlanDf.map(planRow => {
+                const outRow = loadedOutputDf.find(o => o.AssemblyNumber === planRow.Model); 
+                const actual = outRow ? outRow.Actual : 0;
+                const perc = planRow.Plan > 0 ? (actual / planRow.Plan) * 100 : 0;
+                return { 
+                    Model: planRow.Model, 
+                    Plan: planRow.Plan, 
+                    Actual: actual, 
+                    '%_str': `${perc.toFixed(1)}%`, 
+                    '%_numeric': perc 
+                };
+            }).sort((a, b) => b['%_numeric'] - a['%_numeric']);
+        }
+
+        function generatePivotReportData() {
+            if (!currentEdbData || !currentEdbData.length) { 
+                showModalAlert("Lỗi", "Vui lòng tải DỮ LIỆU eDB ở Sidebar bên trái."); 
+                return null; 
+            }
+            if (!currentAssemblyPlanDf || !currentAssemblyPlanDf.length) { 
+                showModalAlert("Lỗi", "Vui lòng tải FILE PLAN ở Sidebar bên trái."); 
+                return null; 
+            }
+
+            const assemblyFilterList = currentAssemblyPlanDf.map(p => p.Model);
+            const dfClean = currentEdbData.filter(row => 
+                row.Result !== 'Fail' && 
+                assemblyFilterList.includes(row.AssemblyNumber) && 
+                FIXED_REPORT_STEPS.includes(row.Step)
+            );
+            
+            if (!dfClean.length) { 
+                showModalAlert("Thông báo", "Không có dữ liệu eDB khớp với danh sách Plan."); 
+                return null; 
+            }
+
+            const pivotData = dfClean.reduce((acc, row) => {
+                if (!acc[row.AssemblyNumber]) {
+                    acc[row.AssemblyNumber] = { 
+                        AssemblyNumber: row.AssemblyNumber, 
+                        AOI_TSI: new Set(), AVI: new Set(), KGM_ICT: new Set(), THI: new Set() 
+                    };
+                }
+                if (acc[row.AssemblyNumber][row.Step]) {
+                    acc[row.AssemblyNumber][row.Step].add(row.SerialNumber); 
+                }
+                return acc;
+            }, {});
+
+            let dfPivot = Object.values(pivotData).map(asm => ({
+                AssemblyNumber: asm.AssemblyNumber, 
+                AOI_TSI: asm.AOI_TSI.size, 
+                AVI: asm.AVI.size, 
+                KGM_ICT: asm.KGM_ICT.size, 
+                THI: asm.THI.size,
+                'Wait FVT': asm.AVI.size + asm.KGM_ICT.size + asm.THI.size
+            }));
+
+            let dfReport = dfPivot.map(row => {
+                const capRow = currentCapacityDf.find(cap => cap.Model === row.AssemblyNumber);
+                const planRow = currentAssemblyPlanDf.find(p => p.Model === row.AssemblyNumber);
+                const outRow = loadedOutputDf.find(o => o.AssemblyNumber === row.AssemblyNumber);
+                
+                const maxCap = capRow ? parseFloat(capRow.MaxCap) : 0; 
+                const plan = planRow ? planRow.Plan : 0;
+                const actual = outRow ? outRow.Actual : 0; 
+                const perc = plan > 0 ? (actual / plan) * 100 : 0;
+                
+                return { 
+                    ...row, 
+                    MaxCap: maxCap, Plan: plan, Actual: actual, 
+                    '%_numeric': perc, '%': `${perc.toFixed(1)}%`, 
+                    'Times Complete': maxCap > 0 ? (row['Wait FVT'] / maxCap) : Infinity 
+                };
+            });
+
+            let dfRanked = dfReport.filter(row => row['Times Complete'] !== Infinity && row.AOI_TSI > 0 && row.MaxCap > 0)
+                .sort((a, b) => {
+                    if (a['Times Complete'] !== b['Times Complete']) return a['Times Complete'] - b['Times Complete'];
+                    if (a['%_numeric'] !== b['%_numeric']) return a['%_numeric'] - b['%_numeric'];
+                    return b.Plan - a.Plan;
+                });
+            
+            let pMap = {}; 
+            dfRanked.forEach((row, i) => pMap[row.AssemblyNumber] = i + 1);
+            dfReport.forEach(row => row.Priority = pMap[row.AssemblyNumber] || 0);
+            
+            const hasPriority = dfReport.filter(r => r.Priority > 0).sort((a, b) => a.Priority - b.Priority);
+            const noPriority = dfReport.filter(r => r.Priority === 0).sort((a, b) => b.AOI_TSI - a.AOI_TSI);
+            
+            return [...hasPriority, ...noPriority];
+        }
+
+        // --- 10. Load & Render Handlers ---
+        // Hàm này CHỈ gọi khi tải file eDB trực tiếp (Gán RAM)
+        function renderEdbWip() {
+            updateBadge('badge-edb', currentEdbData.length, 'dòng');
+            const columns = [
+                { key: 'Rank' }, { key: 'AssemblyNumber', align: 'left' }, 
+                { key: 'PASS' }, { key: 'FAIL' }, { key: 'Total WIP' }
+            ];
+            renderHtmlTable(dom.tables.wip, generateWipReport(), columns);
+        }
+        
+        function renderPlanOutput() {
+            updatePlanOutputBadges();
+            const columns = [
+                { key: 'Model', align: 'left' }, { key: 'Plan' }, 
+                { key: 'Actual' }, { key: '%_str' }
+            ];
+            renderHtmlTable(dom.tables.plan, generatePlanVsOutputData(), columns);
+        }
+        
+        function renderCapacity() {
+            updateBadge('badge-capacity', currentCapacityDf.length, 'model');
+            dom.tables.capacityHead.innerHTML = ""; 
+            dom.tables.capacity.innerHTML = "";
+            if(!currentCapacityDf.length) return;
+            
+            const h = Object.keys(currentCapacityDf[0]); 
+            dom.tables.capacityHead.innerHTML = `<tr>${h.map(k=>`<th>${k}</th>`).join('')}</tr>`;
+            
+            currentCapacityDf.forEach(row => {
+                let tr = document.createElement('tr'); 
+                h.forEach(k => { 
+                    let td = document.createElement('td'); 
+                    let val = row[k]; 
+                    if(!isNaN(val) && val !== "") val = parseFloat(val).toFixed(2); 
+                    td.innerText = val; 
+                    if(k === 'Model') td.classList.add('text-left'); 
+                    tr.appendChild(td); 
+                });
+                dom.tables.capacity.appendChild(tr);
+            });
+        }
+
+        // --- Search Capacity Modal ---
+        function showCapacityModal() { 
+            document.getElementById('capacity-search').value = ""; 
+            renderCapacity(); 
+            dom.modals.capacity.style.display = 'flex'; 
+            dom.modals.overlay.style.display = 'flex'; 
+        }
+        function hideCapacityModal() { dom.modals.overlay.style.display = 'none'; }
+        
+        document.getElementById('capacity-search').onkeyup = function() { 
+            const term = this.value.trim().toUpperCase(); 
+            Array.from(dom.tables.capacity.getElementsByTagName('tr')).forEach(row => { 
+                if(row.cells[0]) {
+                    row.style.display = row.cells[0].innerText.toUpperCase().includes(term) ? "" : "none"; 
+                }
+            }); 
+        };
+
+        // --- 11. Xử lý File Event Listeners ---
+        // SỬA LỖI: Tách biệt việc đọc file và việc ghi LocalStorage
+        function handleFileLoad(event, fileType, validatorFunc, saveKey, successMsg) {
+            return new Promise((resolve) => {
+                const file = event.target.files[0]; 
+                if (!file) return resolve(null);
+                
+                showLoading(`Đang đọc file ${fileType}...`);
+                
+                setTimeout(async () => {
+                    try {
+                        const jsonData = await readExcelFile(file); 
+                        const validatedData = validatorFunc(jsonData);
+                        
+                        let saveOk = true;
+                        if (saveKey) {
+                            saveOk = dbSave(saveKey, validatedData); // Cố gắng lưu LocalStorage
+                        }
+                        
+                        hideLoading(); 
+                        
+                        // Nếu file quá bự làm đầy LocalStorage (saveOk = false)
+                        if (!saveOk) {
+                            showModalAlert("Cảnh báo Tràn Bộ Nhớ", `✔️ Đã nạp thành công ${validatedData.length} dòng dữ liệu vào hệ thống hiện tại.\n\n⚠️ Lưu ý: File quá lớn không thể lưu vào bộ đệm của trình duyệt. Bạn vẫn làm việc bình thường, nhưng dữ liệu sẽ mất đi nếu bạn tải lại (F5) trang web.`);
+                        } else {
+                            showModalAlert("Thành công", `${successMsg} (${validatedData.length} dòng).`); 
+                        }
+                        
+                        resolve(validatedData); // Trả về dữ liệu gốc bất chấp có lưu LocalStorage được hay không
+                    } catch (error) { 
+                        hideLoading(); 
+                        showModalAlert(`Lỗi file ${fileType}`, error.message); 
+                        resolve(null); 
+                    } finally { 
+                        event.target.value = null; // Reset input
+                    }
+                }, 50);
+            });
+        }
+
+        // SỬA LỖI: Gán trực tiếp dữ liệu vào biến RAM (currentEdbData) sau khi đọc xong
+        document.getElementById('file-edb').onchange = async (e) => { 
+            const data = await handleFileLoad(e, "eDB", validateHourlyExcel, 'edb', "Đã nạp eDB"); 
+            if (data) {
+                currentEdbData = data; // Ghi trực tiếp vào RAM
+                renderEdbWip();        // Vẽ bảng bằng dữ liệu RAM
+            }
+        };
+        document.getElementById('file-plan').onchange = async (e) => { 
+            const data = await handleFileLoad(e, "Plan", validatePlanExcel, 'plan', "Đã nạp Plan"); 
+            if (data) {
+                currentAssemblyPlanDf = data;
+                renderPlanOutput();
+            }
+        };
+        document.getElementById('file-capacity').onchange = async (e) => { 
+            const data = await handleFileLoad(e, "Capacity", validateCapacityExcel, 'capacity', "Đã nạp Capacity"); 
+            if (data) {
+                currentCapacityDf = data;
+                renderCapacity();
+            }
+        };
+        document.getElementById('file-output').onchange = async (e) => { 
+            const data = await handleFileLoad(e, "Output", validateOutputFile, null, "Đã nạp Output"); 
+            if (data) { 
+                loadedOutputDf = data; 
+                renderPlanOutput(); 
+            } 
+        };
+        
+        const deleteHandler = (key, memoryRef, renderCb, msg) => {
+            showModalConfirm("Xác nhận", `Bạn có chắc muốn xóa dữ liệu ${msg}?`, () => { 
+                dbDelete(key); 
+                memoryRef(); // Thực thi callback dọn dẹp RAM
+                renderCb();  // Vẽ lại giao diện trống
+                showModalAlert("Thành công", `Đã xóa ${msg}.`); 
+            });
+        }
+        
+        document.getElementById('btn-delete-edb').onclick = () => deleteHandler('edb', () => currentEdbData = [], renderEdbWip, 'eDB');
+        document.getElementById('btn-delete-plan').onclick = () => deleteHandler('plan', () => currentAssemblyPlanDf = [], renderPlanOutput, 'Plan');
+        document.getElementById('btn-delete-capacity').onclick = () => deleteHandler('capacity', () => currentCapacityDf = [], renderCapacity, 'Capacity');
+        document.getElementById('btn-delete-output').onclick = () => {
+            showModalConfirm("Xác nhận", "Bạn có chắc muốn xóa dữ liệu Output đang có?", () => { 
+                loadedOutputDf = []; 
+                renderPlanOutput(); 
+                showModalAlert("Thành công", "Đã xóa Output."); 
+            });
+        }
+
+        // --- Nút Chạy Báo Cáo ---
+        document.getElementById('btn-generate-pivot').onclick = () => {
+            showLoading("Đang phân tích tính toán báo cáo ưu tiên...");
+            
+            setTimeout(() => {
+                const pivotData = generatePivotReportData();
+                if (pivotData) {
+                    const columns = [
+                        { key: 'Priority' }, { key: 'AssemblyNumber', align: 'left' },
+                        { key: 'AOI_TSI' }, { key: 'AVI' }, { key: 'KGM_ICT' }, { key: 'THI' },
+                        { key: 'Wait FVT' }, { key: 'Times Complete', format: 'float_2' },
+                        { key: 'Plan' }, { key: 'Actual' }, { key: '%' }
+                    ];
+                    renderHtmlTable(dom.tables.pivot, pivotData, columns);
+                }
+                hideLoading();
+            }, 100);
+        };
+        
+        document.getElementById('btn-export-template').onclick = () => {
+            const type = document.getElementById('combo-template').value; 
+            const h = TEMPLATE_HEADERS[type];
+            
+            if(!h) return showModalAlert("Lỗi", "Vui lòng chọn loại file mẫu.");
+            
+            const link = document.createElement("a"); 
+            link.href = encodeURI("data:text/csv;charset=utf-8," + h.join(",") + "\n");
+            link.download = `TEMPLATE_${type.replace(/\s/g, '_')}.csv`; 
+            
+            document.body.appendChild(link); 
+            link.click(); 
+            document.body.removeChild(link);
+        };
+        
+        // --- 12. Khởi tạo khi Load trang ---
+        document.addEventListener('DOMContentLoaded', () => { 
+            // Bước 1: Khởi tạo dữ liệu từ LocalStorage (nếu có)
+            currentEdbData = dbLoad('edb') || [];
+            currentAssemblyPlanDf = dbLoad('plan') || [];
+            currentCapacityDf = dbLoad('capacity') || [];
+            
+            // Bước 2: Vẽ giao diện mặc định
+            switchTab('data'); 
+            renderEdbWip();
+            renderPlanOutput();
+            renderCapacity();
+        });
+    </script>
+</body>
+</html>
